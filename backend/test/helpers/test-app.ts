@@ -2,6 +2,7 @@
  * Boots the real AppModule against a fresh in-memory SQLite database (with
  * the real migrations) and a temporary upload directory. All data is synthetic.
  */
+import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
@@ -68,14 +69,19 @@ export async function createTestApp(
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);
-  await app.init();
+  // Listen once on a local ephemeral port. If supertest is given a server that
+  // isn't listening, it opens and closes its own listener per request, and
+  // parallel requests (Promise.all) can then fail with ECONNRESET on Linux.
+  await app.listen(0, '127.0.0.1');
+  const address = app.getHttpServer().address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${address.port}`;
 
   const dataSource = app.get<DataSource>(getDataSourceToken());
   const jwt = app.get(JwtService);
 
   return {
     app,
-    http: () => request(app.getHttpServer()),
+    http: () => request(baseUrl),
     dataSource,
     uploadRoot,
     get: <T>(token: unknown) => app.get(token as never) as T,
