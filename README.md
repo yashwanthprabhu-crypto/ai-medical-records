@@ -1,114 +1,191 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Careledger
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Careledger is a medical-records MVP for keeping track of patients, doctors, visits, and documents. It has a React + Vite frontend and a NestJS API that stores data in SQLite.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
+```
+.
+├── backend/    NestJS API (TypeORM + better-sqlite3), port 3000
+├── frontend/   React 19 + Vite single-page app, port 5173
+└── docs/       Product vision, roadmap, and architecture guide
 ```
 
-## Compile and run the project
+**Project docs:**
+- [docs/VISION.md](docs/VISION.md): the end goal (an AI-assisted intake → review → record workflow)
+- [docs/ROADMAP.md](docs/ROADMAP.md): what's built, known issues, and what to build next
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the current code works and where to change it
 
-```bash
-# development
-$ npm run start
+## Features
 
-# watch mode
-$ npm run start:dev
+- **Organizations and roles:** every record belongs to one organization (a hospital or clinic). Staff are `admin`, `doctor`, `nurse`, or `receptionist`. Anything a role isn't explicitly granted is denied. New accounts have no access until an admin invites them. Receptionists can't see or edit clinical fields (diagnoses, notes, allergies, document summaries).
+- **Accounts:** sign up with email verification (or an invitation), log in, and log out. Sessions are JWTs that expire after 1 hour, sent as an HTTP-only `careledger_session` cookie or as an `Authorization: Bearer` header. A password reset signs the account out everywhere. Login, registration, and password-reset endpoints are rate-limited.
+- **Audit trail:** record views, changes, uploads, downloads, and deletions are written to an append-only audit log.
+- **Records:** create, read, update, and delete patients, doctors, visits, and documents.
+- **Intake inbox:** upload PDFs and images, which are checked by file contents and malware-scanned, then match them to a patient before saving them to records.
+- **Password recovery:** one-time reset links sent by email, or shown in the UI during local development.
 
-# production mode
-$ npm run start:prod
+## Prerequisites
+
+- Node.js 20 or later, with npm
+- No database server needed: SQLite runs as a file at `backend/medical-records.db`. Schema changes are applied by migrations, which run automatically on startup.
+
+## Getting started
+
+### 1. Install dependencies
+
+Each project has its own dependencies:
+
+```powershell
+cd backend
+npm install
+cd ..\frontend
+npm install
 ```
 
-## Run tests
+> On Windows PowerShell, if script execution blocks `npm`, use `npm.cmd` instead.
 
-```bash
-# unit tests
-$ npm run test
+### 2. Configure the backend
 
-# e2e tests
-$ npm run test:e2e
+Create `backend/.env`:
 
-# test coverage
-$ npm run test:cov
+```dotenv
+NODE_ENV=development
+FRONTEND_URL=http://localhost:5173
+JWT_SECRET=<at-least-32-random-characters>
+
+# Optional: needed only to email password-reset links
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=
+SMTP_PASS=
+SMTP_FROM=
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Generate a secret with:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+The backend won't start if `JWT_SECRET` is missing or shorter than 32 characters. `.env` is gitignored, so don't commit it.
 
-## Observability
+| Variable | Required | Description |
+| --- | --- | --- |
+| `JWT_SECRET` | Yes | Signing key for session tokens (32+ characters) |
+| `NODE_ENV` | Recommended | `development` shows reset and sign-up confirmation links in the UI. `production` turns on secure cookies, requires SMTP for sign-up and password resets, and requires a malware scanner for uploads |
+| `FRONTEND_URL` | Recommended | Base URL used in reset links (default `http://localhost:5173`) |
+| `PORT` | No | API port (default `3000`) |
+| `DATABASE_PATH` | No | SQLite file (default `medical-records.db`) |
+| `DB_MIGRATIONS_RUN` | No | Set to `false` to stop migrations running at startup; then run `npm run migration:run` as a deployment step |
+| `UPLOAD_ROOT` | No | Upload directory (default `backend/uploads`). It holds `quarantine/` and `intake/` |
+| `MALWARE_SCANNER` | Production | `clamav` or `none` (default). With `none`, uploads are refused when `NODE_ENV=production` |
+| `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS` | With ClamAV | clamd address (default `127.0.0.1:3310`) and timeout (default 30000 ms) |
+| `TRUST_PROXY` | Behind a proxy | Express `trust proxy` value (e.g. `1` or `loopback`) so rate limits see real client IPs. Leave unset when not behind a proxy you control |
+| `RATE_LIMIT_<POLICY>_<SCOPE>` | No | Override limits as `count/seconds`, e.g. `RATE_LIMIT_LOGIN_IP=100/900`. See `src/rate-limit/rate-limit.service.ts` |
+| `INVITATION_TTL_HOURS` | No | Invitation lifetime (default 72) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | No | Mail settings for password-reset email. `SMTP_PORT` defaults to 587; port 465 implies TLS. |
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+### 3. Run it
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+Start each project in its own terminal:
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+```powershell
+# Terminal 1
+cd backend
+npm run start:dev
+```
 
-## Resources
+```powershell
+# Terminal 2
+cd frontend
+npm run dev
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+The Vite dev server proxies `/api/*` to the backend at `http://localhost:3000`, removing the `/api` prefix along the way.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observer](https://observer.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+### 4. Give yourself access
 
-## Support
+New accounts can't see any records until they belong to an organization. Build the backend once (`npm run build` in `backend/`), then do **one** of the following:
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- **Fresh install:** create an organization and an admin invitation:
+  ```powershell
+  cd backend
+  npm run cli -- create-organization --name "My Clinic" --admin-email you@clinic.com
+  ```
+  Open the printed link, register with that email, and you're the admin (invited sign-ups don't need email confirmation). Invite colleagues from **Settings → Team**.
+- **Upgrading an existing database:** the migration puts all existing records in a "Default organization" (id 1) and sets every existing account to `pending`. Nobody is promoted automatically. Existing accounts are treated as email-verified. Grant yourself admin:
+  ```powershell
+  npm run cli -- assign-user --email you@clinic.com --organization-id 1 --role admin
+  ```
 
-## Stay in touch
+**Back up `medical-records.db` and `uploads/` before the first start on this version.** The migration rebuilds tables. It runs in one transaction and checks foreign keys before committing.
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## Scripts
 
-## License
+| Location | Command | Purpose |
+| --- | --- | --- |
+| `backend/` | `npm run start:dev` | Start the API in watch mode |
+| `backend/` | `npm run build` / `npm run start:prod` | Compile to `dist/` and run the compiled API |
+| `backend/` | `npm test` | Run unit tests (Vitest) |
+| `backend/` | `npm run test:e2e` | Run end-to-end tests |
+| `backend/` | `npm run lint` | Run oxlint |
+| `backend/` | `npm run migration:run` / `migration:show` / `migration:revert` | Manage database migrations (after `npm run build`) |
+| `backend/` | `npm run cli -- <command>` | Operator commands: `create-organization`, `assign-user`, `backup [--out <dir>]` (after `npm run build`). In PowerShell, use `node dist/cli.js <command> ...` |
+| `frontend/` | `npm run dev` | Start the Vite dev server |
+| `frontend/` | `npm run build` | Type-check and build for production |
+| `frontend/` | `npm run lint` | Run oxlint |
+| `frontend/` | `npm test` | Run frontend tests (Vitest + Testing Library) |
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## API overview
+
+Every route requires authentication unless it is marked public, and every authenticated route must declare the permission it needs. Routes that don't are denied. Records from another organization return `404`. The permission matrix is in [backend/src/auth/roles.ts](backend/src/auth/roles.ts).
+
+| Resource | Routes |
+| --- | --- |
+| Users | `POST /users/register`, `POST /users/verify-email`, `POST /users/login`, `POST /users/logout`, `POST /users/forgot-password`, `POST /users/reset-password` (all public); `GET /users/me`, `POST /users/accept-invitation`, `POST /users/change-password` |
+| Organization (admin) | `POST /organization/invitations`, `GET /organization/members`, `PATCH /organization/members/:id/role` |
+| Audit (admin) | `GET /audit-logs` (read-only) |
+| Patients | `GET/POST /patients`, `GET/PATCH/DELETE /patients/:id` |
+| Doctors | `GET/POST /doctors`, `GET/PATCH/DELETE /doctors/:id` |
+| Visits | `GET/POST /visits`, `GET /visits/patient/:patientId`, `GET/PATCH/DELETE /visits/:id` |
+| Documents | `GET/POST /documents`, `GET /documents/patient/:patientId`, `GET/PATCH/DELETE /documents/:id`, `GET /documents/:id/file`, `POST /documents/intake` |
+
+Requests are validated with `class-validator`, and fields that aren't on the DTO are rejected.
+
+List routes (`GET /patients`, `/doctors`, `/visits`, `/documents`) accept `search`, `limit` (1–500, default 100), `offset`, and `sort` (`newest`, `oldest`, `name`); documents also accept `status`, and visits `date` (`YYYY-MM-DD`). The response body is an array and the total count is in the `X-Total-Count` header. Unknown query parameters return `400`.
+
+CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, type checks, tests, and builds for both projects on pushes to `master` and on pull requests.
+
+## Intake inbox
+
+`POST /documents/intake` accepts up to **10 files per request, 15 MB each**, as multipart field `files`. Only PDF, JPG, JPEG, and PNG files are accepted.
+
+- Uploads land in `uploads/quarantine/` under random names. The **file contents** are checked against PDF/PNG/JPEG signatures, including end markers, and must match the extension and declared MIME type. Then the file is malware-scanned. Only then is it moved to `uploads/intake/` under a new server-generated name. If any file in a batch fails, the whole batch is rejected and its files are deleted.
+- If the scanner is unreachable, uploads are rejected (fail closed). Files accepted with `MALWARE_SCANNER=none` are labeled `not_scanned`, and can't be downloaded in production.
+- Downloads are sent as attachments with `nosniff`, a sandbox CSP, and `no-store`.
+- Deleting a document removes its file. If the file can't be removed straight away, a retry entry is kept in the database and a background sweeper retries it.
+- Both upload folders are gitignored. Back up `uploads/intake/` along with `medical-records.db`.
+- A new upload has to be matched to a patient before it can be saved to records. No OCR or AI classification is done yet.
+
+## Sign-up
+
+- **With an invitation** (link from an admin, or the CLI): the account is created, verified, and joins the organization immediately.
+- **Without an invitation:** `register` always returns the same `202` "check your email" response, whether or not the address is already registered, so it can't be used to discover accounts. The owner of the address gets either a 24-hour, single-use confirmation link, or, if an account already exists, a "you already have an account" email (that account is never changed). Signing in is blocked until the email is confirmed, and the account then waits for an invitation. Signing up again with an unconfirmed address sends a new link and replaces the unconfirmed password. At most 3 sign-up emails per address per hour.
+- When `NODE_ENV` is `development` or `test`, the API also returns the confirmation link and the UI shows it.
+
+## Password recovery
+
+- `forgot-password` always returns the same `200` response, whether or not the account exists and whether or not email delivery works. The account lookup and the email are sent after the response. Delivery errors are logged server-side by user ID only.
+- The link is single-use and expires after **15 minutes**. Each account gets at most 3 reset emails per hour; extra requests are dropped silently.
+- Resetting the password signs the account out of every existing session.
+- If SMTP is configured, the link is sent by email. When `NODE_ENV` is `development` or `test`, the API also returns the link and the UI shows it.
+- If `NODE_ENV` is anything else (including unset or `production`), SMTP must be configured.
+
+## Backups
+
+`npm run cli -- backup` (or `node dist/cli.js backup --out <dir>`) writes a consistent snapshot of the database (safe while the app is running) and a copy of `uploads/intake/` to `backend/backups/<timestamp>/`, which is gitignored. **The backup holds patient data unencrypted.** Move it to encrypted storage, restrict access, and test restoring it. To restore, stop the app and put `medical-records.db` and `uploads/intake/` back in place.
+
+## Notes and limitations
+
+- **MVP only.** The controls above are not a compliance certification. Don't use it with real patient data without a proper security, legal, and compliance review (for example HIPAA or GDPR). Uploaded files, backups, and the SQLite database are stored unencrypted on local disk; use an encrypted disk or volume.
+- Rate limits and audit entries are stored in the database. With SQLite, multiple app instances must share one database file on one host. Move to PostgreSQL (or Redis for rate limits) before running on multiple hosts.
