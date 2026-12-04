@@ -20,7 +20,7 @@ Related: [VISION.md](VISION.md) (end goal) · [ROADMAP.md](ROADMAP.md) (status a
 | Concern | Choice | Location |
 |---|---|---|
 | API framework | NestJS 12, ESM (`"type": "module"`, imports end in `.js`) | `backend/src` |
-| Database | SQLite via `better-sqlite3`, TypeORM, migrations (`synchronize` off) | [data-source.ts](../backend/src/database/data-source.ts) |
+| Database | SQLite (`better-sqlite3`) locally, PostgreSQL (`pg`) when `DATABASE_URL` is set; TypeORM, migrations (`synchronize` off) | [data-source.ts](../backend/src/database/data-source.ts), [database-kind.ts](../backend/src/database/database-kind.ts) |
 | Auth | Custom JWT guard, PBKDF2 password hashing | [auth/](../backend/src/auth/), [users/](../backend/src/users/) |
 | File storage | Local disk, Multer `diskStorage` | `backend/uploads/intake/` |
 | Email | Nodemailer (SMTP), optional | [users.service.ts](../backend/src/users/users.service.ts) |
@@ -200,7 +200,8 @@ Styling is plain CSS in [Careledger.css](../frontend/src/Careledger.css), with n
 | Hide another field from roles without clinical access | Add its name to `CLINICAL_FIELDS` in `auth/clinical-fields.ts` and in `frontend/src/lib/records.ts` |
 | Change who sees clinical data | `clinical:read` / `clinical:write` in `ROLE_PERMISSIONS` (`auth/roles.ts`) |
 | Change reset-link expiry | `15 * 60 * 1000` in `users.service.ts` + the email text + `ResetPasswordScreen` text |
-| Switch to Postgres | `TypeOrmModule.forRoot` in `app.module.ts` and `data-source.ts`; install `pg`; check the migrations (they use SQLite table rebuilds) |
+| Run on PostgreSQL | Set `DATABASE_URL` (and `DATABASE_SSL=true` if needed). Migrations in `migrations/postgres/` run on startup |
+| Change the schema | Write **two** migrations: SQLite in `migrations/` (table rebuilds) and PostgreSQL in `migrations/postgres/`, and register both in `data-source.ts`. Check both have zero drift. Millisecond timestamps use `epochMsColumn()`; raw SQL with `?` goes through `sql()` |
 | Plug in AI extraction | `DocumentsService.createIntakeDocument()` → start a job → write the results to new extraction entities → add a review UI. See ROADMAP Phases 2–3 |
 
 ---
@@ -214,13 +215,13 @@ Implemented 2026-12-03. The tests in `backend/test/security/` show each of these
 - **Guard chain** (`APP_GUARD`s in [app.module.ts](../backend/src/app.module.ts)): `RateLimitGuard` runs first, then [AuthGuard](../backend/src/auth/auth.guard.ts). AuthGuard reloads the user from the database on every request, so role changes take effect immediately. Routes are `@Public()`, `@AuthenticatedOnly()`, or `@RequirePermission(p)`. **Any other route is denied.**
 - **Permission matrix:** [roles.ts](../backend/src/auth/roles.ts). Unknown roles (including the legacy `user` role) get nothing.
 - **Data layer:** every service method takes the `Actor` and calls `requireOrganization(actor)`. Every query filters by `organizationId`, including the related patient, doctor, and visit lookups. Records in other organizations return `404`.
-- **Field-level permissions:** `clinical:read` / `clinical:write` (admin, doctor, nurse; not receptionist). The global `ClinicalFieldsInterceptor` matches fields by name at any depth: `allergies`, `chronicConditions`, `diagnosis`, `notes`, `followUpPlan`, `summary`, `extractedText`. Writes containing them are refused with `403` and audited as `access.denied` with the field names; responses get them as `null`. Receptionists can still download uploaded files, because matching intake documents requires looking at them.
+- **Field-level permissions:** `clinical:read` / `clinical:write` (admin, doctor, nurse). `records` has `clinical:read` only; `receptionist` and `intake` have neither. The global `ClinicalFieldsInterceptor` matches fields by name at any depth: `allergies`, `chronicConditions`, `diagnosis`, `notes`, `followUpPlan`, `summary`, `extractedText`. Writes containing them are refused with `403` and audited as `access.denied` with the field names; responses get them as `null`. Receptionists can still download uploaded files, because matching intake documents requires looking at them.
 - **Onboarding:** public registration creates `pending`, unverified users. Access comes only from an invitation: SHA-256-hashed token, bound to an email, single use (claimed with a conditional UPDATE), expiring. The first admin is created with `npm run cli -- create-organization`.
 - **Server-only fields:** `fileUrl`, `mimeType`, `scanStatus`, `assignee`, and `organizationId` are not in any DTO, so clients can't set them.
 
 ### 5.2 Audit log
 - `audit_log` table ([audit-log.entity.ts](../backend/src/audit/audit-log.entity.ts)): actor, organization, action, resource type and ID, outcome, request ID (`X-Request-Id`), IP, and metadata.
-- **Append-only:** SQLite triggers abort UPDATE and DELETE, and there are no write routes. `GET /audit-logs` (admin) is read-only and scoped to the admin's organization.
+- **Append-only:** database triggers abort UPDATE and DELETE (and TRUNCATE on PostgreSQL), and there are no write routes. `GET /audit-logs` (admin) is read-only and scoped to the admin's organization.
 - **Fail-closed:** writes record their audit entry in the same transaction, so a failed audit write rolls the change back and returns 503. Reads write the audit entry before returning data. Only denied-access entries are best-effort.
 - **No PHI:** metadata passes through an allowlist (`sanitizeAuditMetadata`). Updates log changed *field names*, never values. Passwords, tokens, emails, names, clinical text, and filenames are never logged.
 - **Events:** `patient.*`, `visit.*`, `document.{list,view,create,update,delete,upload,download}`, `doctor.{create,update,delete}`, `auth.login` (success and failure), `auth.password_reset*`, `user.register`, `user.role_change`, `invitation.{create,accept}`, `access.denied`, `audit.list`.
@@ -269,6 +270,7 @@ multer → uploads/quarantine/<uuid>   (no extension, size/count limits, cheap a
 | `NODE_ENV` | `users.controller.ts`, `users.service.ts` | `production`: secure cookie, SMTP required, no dev reset or confirmation links |
 | `FRONTEND_URL` | `users.service.ts` | Base URL for reset links |
 | `PORT` | `main.ts` | Default `3000` |
+| `DATABASE_URL`, `DATABASE_SSL`, `DATABASE_SSL_REJECT_UNAUTHORIZED` | `database/data-source.ts` | PostgreSQL connection; when `DATABASE_URL` is unset, SQLite is used |
 | `DATABASE_PATH`, `DB_MIGRATIONS_RUN` | `database/data-source.ts` | SQLite file; set `DB_MIGRATIONS_RUN=false` to run migrations manually |
 | `UPLOAD_ROOT`, `FILE_CLEANUP_INTERVAL_MS`, `QUARANTINE_MAX_AGE_MS` | `documents/file-storage.service.ts` | Upload root and cleanup timing |
 | `MALWARE_SCANNER`, `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS` | `documents/malware-scanner.service.ts` | Upload scanning |

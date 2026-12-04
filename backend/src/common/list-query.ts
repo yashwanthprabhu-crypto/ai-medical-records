@@ -67,7 +67,8 @@ export function containsTerm(query: ListQueryDto | undefined): FindOperator<stri
   if (!term) return undefined;
   // Treat the user's text literally: escape LIKE wildcards with "!" (SQLite LIKE is case-insensitive for ASCII).
   const escaped = term.replace(/[!%_]/g, (character) => `!${character}`);
-  return Raw((column) => `${column} LIKE :listSearchTerm ESCAPE '!'`, { listSearchTerm: `%${escaped}%` });
+  // LOWER() on both sides: SQLite's LIKE ignores case, PostgreSQL's does not.
+  return Raw((column) => `LOWER(${column}) LIKE LOWER(:listSearchTerm) ESCAPE '!'`, { listSearchTerm: `%${escaped}%` });
 }
 
 /** Sends the total in a header and returns the items (the body format is unchanged). */

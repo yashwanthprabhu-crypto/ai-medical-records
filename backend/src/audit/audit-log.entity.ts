@@ -1,4 +1,5 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import { timestampColumnType } from '../database/database-kind.js';
 
 /**
  * Append-only audit trail. Database triggers (see migration
@@ -12,7 +13,7 @@ export class AuditLog {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ type: 'datetime' })
+  @Column({ type: timestampColumnType() })
   occurredAt: Date;
 
   @Column({ type: 'integer', nullable: true })

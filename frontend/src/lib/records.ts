@@ -2,7 +2,22 @@ import { CalendarDays, FileText, Stethoscope, Users, type LucideIcon } from 'luc
 import type { AnyRecord, Doctor, FormField, MedicalDocument, Patient, RecordType, Visit } from '../types'
 import { dateLabel, fullName, initials } from './format'
 
-export const STAFF_ROLES = ['admin', 'doctor', 'nurse', 'receptionist'] as const
+export const STAFF_ROLES = ['admin', 'doctor', 'nurse', 'receptionist', 'records', 'intake'] as const
+
+/** How roles are shown to admins. The permission matrix itself lives on the server (auth/roles.ts). */
+export const ROLE_LABELS: Record<string, string> = {
+  admin: 'Admin',
+  doctor: 'Doctor',
+  nurse: 'Nurse',
+  receptionist: 'Receptionist',
+  records: 'Medical records',
+  intake: 'Intake only',
+  pending: 'No access',
+}
+
+export function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role
+}
 
 /** Hidden from roles without clinical access (the server also redacts and blocks them). */
 export const CLINICAL_FIELDS: ReadonlySet<string> = new Set(['allergies', 'chronicConditions', 'diagnosis', 'notes', 'followUpPlan', 'summary', 'extractedText'])

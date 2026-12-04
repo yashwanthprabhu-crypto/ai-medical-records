@@ -1,6 +1,6 @@
 # Careledger
 
-Careledger is a medical-records MVP for keeping track of patients, doctors, visits, and documents. It has a React + Vite frontend and a NestJS API that stores data in SQLite.
+Careledger is a medical-records MVP for keeping track of patients, doctors, visits, and documents. It has a React + Vite frontend and a NestJS API that stores data in SQLite for local development or PostgreSQL for staging and production.
 
 ```
 .
@@ -16,7 +16,7 @@ Careledger is a medical-records MVP for keeping track of patients, doctors, visi
 
 ## Features
 
-- **Organizations and roles:** every record belongs to one organization (a hospital or clinic). Staff are `admin`, `doctor`, `nurse`, or `receptionist`. Anything a role isn't explicitly granted is denied. New accounts have no access until an admin invites them. Receptionists can't see or edit clinical fields (diagnoses, notes, allergies, document summaries).
+- **Organizations and roles:** every record belongs to one organization (a hospital or clinic). Staff are `admin`, `doctor`, `nurse`, `receptionist`, `records` (medical records staff), or `intake` (intake inbox only). Anything a role isn't explicitly granted is denied. New accounts have no access until an admin invites them. Receptionists and intake staff can't see or edit clinical fields (diagnoses, notes, allergies, document summaries); records staff can read them but not change them.
 - **Accounts:** sign up with email verification (or an invitation), log in, and log out. Sessions are JWTs that expire after 1 hour, sent as an HTTP-only `careledger_session` cookie or as an `Authorization: Bearer` header. A password reset signs the account out everywhere. Login, registration, and password-reset endpoints are rate-limited.
 - **Audit trail:** record views, changes, uploads, downloads, and deletions are written to an append-only audit log.
 - **Records:** create, read, update, and delete patients, doctors, visits, and documents.
@@ -26,7 +26,7 @@ Careledger is a medical-records MVP for keeping track of patients, doctors, visi
 ## Prerequisites
 
 - Node.js 20 or later, with npm
-- No database server needed: SQLite runs as a file at `backend/medical-records.db`. Schema changes are applied by migrations, which run automatically on startup.
+- No database server needed for local development: SQLite runs as a file at `backend/medical-records.db`. Set `DATABASE_URL` to use PostgreSQL instead. Schema changes are applied by migrations, which run automatically on startup.
 
 ## Getting started
 
@@ -75,7 +75,9 @@ The backend won't start if `JWT_SECRET` is missing or shorter than 32 characters
 | `NODE_ENV` | Recommended | `development` shows reset and sign-up confirmation links in the UI. `production` turns on secure cookies, requires SMTP for sign-up and password resets, and requires a malware scanner for uploads |
 | `FRONTEND_URL` | Recommended | Base URL used in reset links (default `http://localhost:5173`) |
 | `PORT` | No | API port (default `3000`) |
-| `DATABASE_PATH` | No | SQLite file (default `medical-records.db`) |
+| `DATABASE_URL` | No | PostgreSQL connection string, e.g. `postgres://user:pass@host:5432/careledger`. When set, PostgreSQL is used instead of SQLite (use it for staging and production) |
+| `DATABASE_SSL` | No | `true` to connect to PostgreSQL over TLS (verifies the certificate unless `DATABASE_SSL_REJECT_UNAUTHORIZED=false`) |
+| `DATABASE_PATH` | No | SQLite file when `DATABASE_URL` is not set (default `medical-records.db`) |
 | `DB_MIGRATIONS_RUN` | No | Set to `false` to stop migrations running at startup; then run `npm run migration:run` as a deployment step |
 | `UPLOAD_ROOT` | No | Upload directory (default `backend/uploads`). It holds `quarantine/` and `intake/` |
 | `MALWARE_SCANNER` | Production | `clamav` or `none` (default). With `none`, uploads are refused when `NODE_ENV=production` |
@@ -128,6 +130,7 @@ New accounts can't see any records until they belong to an organization. Build t
 | `backend/` | `npm run build` / `npm run start:prod` | Compile to `dist/` and run the compiled API |
 | `backend/` | `npm test` | Run unit tests (Vitest) |
 | `backend/` | `npm run test:e2e` | Run end-to-end tests |
+| `backend/` | `TEST_DATABASE_URL=postgres://… npm test` | Run the backend tests against PostgreSQL (each test app gets its own schema) |
 | `backend/` | `npm run lint` | Run oxlint |
 | `backend/` | `npm run migration:run` / `migration:show` / `migration:revert` | Manage database migrations (after `npm run build`) |
 | `backend/` | `npm run cli -- <command>` | Operator commands: `create-organization`, `assign-user`, `backup [--out <dir>]` (after `npm run build`). In PowerShell, use `node dist/cli.js <command> ...` |
@@ -183,9 +186,9 @@ CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, type checks, tests, a
 
 ## Backups
 
-`npm run cli -- backup` (or `node dist/cli.js backup --out <dir>`) writes a consistent snapshot of the database (safe while the app is running) and a copy of `uploads/intake/` to `backend/backups/<timestamp>/`, which is gitignored. **The backup holds patient data unencrypted.** Move it to encrypted storage, restrict access, and test restoring it. To restore, stop the app and put `medical-records.db` and `uploads/intake/` back in place.
+`npm run cli -- backup` (or `node dist/cli.js backup --out <dir>`) writes a consistent snapshot of the database (safe while the app is running) and a copy of `uploads/intake/` to `backend/backups/<timestamp>/`, which is gitignored. **The backup holds patient data unencrypted.** Move it to encrypted storage, restrict access, and test restoring it. To restore, stop the app and put `medical-records.db` and `uploads/intake/` back in place. With PostgreSQL the command copies only the uploads; back up the database with `pg_dump` or your provider's snapshots.
 
 ## Notes and limitations
 
-- **MVP only.** The controls above are not a compliance certification. Don't use it with real patient data without a proper security, legal, and compliance review (for example HIPAA or GDPR). Uploaded files, backups, and the SQLite database are stored unencrypted on local disk; use an encrypted disk or volume.
-- Rate limits and audit entries are stored in the database. With SQLite, multiple app instances must share one database file on one host. Move to PostgreSQL (or Redis for rate limits) before running on multiple hosts.
+- **MVP only.** The controls above are not a compliance certification. Don't use it with real patient data without a proper security, legal, and compliance review (for example HIPAA or GDPR). Uploaded files, backups, and the SQLite database are stored unencrypted on local disk; use an encrypted disk or volume, and an encrypted PostgreSQL service in production.
+- Rate limits and audit entries are stored in the database. With SQLite, multiple app instances must share one database file on one host. Use PostgreSQL (`DATABASE_URL`) to run several instances. Uploaded files are still stored on local disk, so instances also need shared storage.

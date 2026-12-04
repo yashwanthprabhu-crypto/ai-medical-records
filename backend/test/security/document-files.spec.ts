@@ -7,6 +7,7 @@ import { FileDeletion } from '../../src/documents/file-deletion.entity.js';
 import { detectFileType } from '../../src/documents/file-signature.js';
 import { FileStorageService } from '../../src/documents/file-storage.service.js';
 import { createTestApp, data, fixtures, type TestApp } from '../helpers/test-app.js';
+import { sql } from '../../src/database/database-kind.js';
 
 const EICAR_MARKER = 'SYNTHETIC-MALWARE-TEST-MARKER';
 
@@ -260,14 +261,14 @@ describe('Uploads, downloads and file lifecycle', () => {
 
       const cleared = data(await t.http().patch(`/documents/${document.id}`).set('Authorization', admin.auth).send({ patientId: null }).expect(200));
       expect(cleared.patientId).toBeNull();
-      const [row] = await t.dataSource.query(`SELECT "patientId", "visitId" FROM "document" WHERE "id" = ?`, [document.id]);
+      const [row] = await t.dataSource.query(sql(`SELECT "patientId", "visitId" FROM "document" WHERE "id" = ?`), [document.id]);
       expect(row).toEqual({ patientId: null, visitId: null });
     });
 
     it('does not serve a document whose stored name was tampered with in the database', async () => {
       const [document] = data(await upload(fixtures.pdf, 'e.pdf', 'application/pdf').expect(201));
       await writeFile(join(t.uploadRoot, 'tamper-target.txt'), 'synthetic');
-      await t.dataSource.query(`UPDATE "document" SET "fileUrl" = '../tamper-target.txt' WHERE "id" = ?`, [document.id]);
+      await t.dataSource.query(sql(`UPDATE "document" SET "fileUrl" = '../tamper-target.txt' WHERE "id" = ?`), [document.id]);
       await t.http().get(`/documents/${document.id}/file`).set('Authorization', admin.auth).expect(404);
     });
   });

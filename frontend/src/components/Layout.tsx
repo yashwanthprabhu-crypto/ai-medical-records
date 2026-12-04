@@ -2,6 +2,7 @@ import { CalendarDays, CircleUserRound, FileText, Inbox, LayoutDashboard, LogOut
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { errorMessage, initials } from '../lib/format'
+import { roleLabel } from '../lib/records'
 import { useSession } from '../session/session'
 import { AccountSettings } from './AccountSettings'
 import { Brand, ErrorNotice } from './common'
@@ -86,7 +87,7 @@ export function Layout() {
         </nav>
         <div className="sidebar-spacer" />
         <div className="sidebar-workspace-note"><span>CareLedger workspace</span><span>Protected patient records</span></div>
-        <div className="profile-summary"><span className="profile-avatar"><CircleUserRound size={20} /></span><span className="profile-info"><strong>{profile.email}</strong><small>{profile.organizationName ? `${profile.role} · ${profile.organizationName}` : profile.role}</small></span></div>
+        <div className="profile-summary"><span className="profile-avatar"><CircleUserRound size={20} /></span><span className="profile-info"><strong>{profile.email}</strong><small>{profile.organizationName ? `${roleLabel(profile.role)} · ${profile.organizationName}` : roleLabel(profile.role)}</small></span></div>
       </aside>
       <main className="main-panel"><Outlet /></main>
     </div>

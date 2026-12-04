@@ -13,5 +13,6 @@ export default defineConfig({
     // iterations), which is slow when test files run in parallel.
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    setupFiles: ['./test/setup-database.ts'],
   },
 });
