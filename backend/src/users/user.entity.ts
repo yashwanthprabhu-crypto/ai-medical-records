@@ -1,5 +1,6 @@
 import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Organization } from '../organizations/organization.entity.js';
+import { epochMsColumn } from '../database/database-kind.js';
 
 @Entity()
 export class User {
@@ -15,17 +16,17 @@ export class User {
   @Column({ type: 'varchar', nullable: true })
   passwordResetTokenHash: string | null = null;
 
-  @Column({ type: 'integer', nullable: true })
+  @Column(epochMsColumn({ nullable: true }))
   passwordResetExpiresAt: number | null = null;
 
   /** Epoch ms when the owner proved control of the email address; null = cannot sign in yet. */
-  @Column({ type: 'integer', nullable: true })
+  @Column(epochMsColumn({ nullable: true }))
   emailVerifiedAt: number | null = null;
 
   @Column({ type: 'varchar', nullable: true })
   emailVerificationTokenHash: string | null = null;
 
-  @Column({ type: 'integer', nullable: true })
+  @Column(epochMsColumn({ nullable: true }))
   emailVerificationExpiresAt: number | null = null;
 
   /**

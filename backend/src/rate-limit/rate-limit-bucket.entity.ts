@@ -1,4 +1,5 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { epochMsColumn } from '../database/database-kind.js';
 
 /**
  * Fixed-window rate-limit counter. Keys are HMACs of the policy, scope and
@@ -14,6 +15,6 @@ export class RateLimitBucket {
   count: number;
 
   /** Epoch milliseconds when the window resets. */
-  @Column({ type: 'integer' })
+  @Column(epochMsColumn())
   resetAt: number;
 }

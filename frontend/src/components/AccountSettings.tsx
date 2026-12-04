@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { apiRequest } from '../api/client'
 import { errorMessage } from '../lib/format'
-import { STAFF_ROLES } from '../lib/records'
+import { roleLabel, STAFF_ROLES } from '../lib/records'
 import { useSession } from '../session/session'
 import type { Member } from '../types'
 import { Modal } from './common'
@@ -94,12 +94,12 @@ export function TeamAdmin({ currentEmail }: { currentEmail: string }) {
     <h3>Team</h3>
     <form className="team-invite" onSubmit={invite}>
       <input type="email" name="email" placeholder="colleague@clinic.com" required aria-label="Invitee email" />
-      <select name="role" defaultValue="nurse" aria-label="Role">{STAFF_ROLES.map((role) => <option key={role} value={role}>{role}</option>)}</select>
+      <select name="role" defaultValue="nurse" aria-label="Role">{STAFF_ROLES.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>
       <button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Inviting…' : 'Invite'}</button>
     </form>
     {inviteLink && <p className="auth-notice">Share this single-use link privately with the invitee (it expires): <input readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} aria-label="Invitation link" /></p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <ul className="team-list">{members.map((member) => <li key={member.id}><span>{member.email}</span>{member.email === currentEmail ? <strong>{member.role} (you)</strong> : <select value={member.role} aria-label={`Role for ${member.email}`} onChange={(event) => void changeRole(member, event.currentTarget.value)}>{[...STAFF_ROLES, 'pending'].map((role) => <option key={role} value={role}>{role === 'pending' ? 'no access' : role}</option>)}</select>}</li>)}</ul>
+    <ul className="team-list">{members.map((member) => <li key={member.id}><span>{member.email}</span>{member.email === currentEmail ? <strong>{roleLabel(member.role)} (you)</strong> : <select value={member.role} aria-label={`Role for ${member.email}`} onChange={(event) => void changeRole(member, event.currentTarget.value)}>{[...STAFF_ROLES, 'pending'].map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}</select>}</li>)}</ul>
   </div>
 }
 
@@ -110,7 +110,7 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
       <div className="settings-content">
         <div className="settings-row"><span>Email address</span><strong>{profile.email}</strong></div>
         <div className="settings-row"><span>Organization</span><strong>{profile.organizationName || 'None'}</strong></div>
-        <div className="settings-row"><span>Role</span><strong>{profile.role}</strong></div>
+        <div className="settings-row"><span>Role</span><strong>{roleLabel(profile.role)}</strong></div>
         <ChangePasswordForm />
         {can('organization:manage') && <TeamAdmin currentEmail={profile.email} />}
         <div className="modal-footer settings-footer"><button className="button button-primary" type="button" onClick={onClose}>Done</button></div>

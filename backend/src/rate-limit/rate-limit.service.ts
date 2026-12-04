@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { createHmac } from 'node:crypto';
 import type { DataSource } from 'typeorm';
+import { sql } from '../database/database-kind.js';
 
 export type RateLimit = { limit: number; windowSeconds: number };
 
@@ -123,18 +124,20 @@ export class RateLimitService {
     const resetAt = now + limit.windowSeconds * 1000;
     const key = this.hashKey(identifier);
     const rows: Array<{ count: number; resetAt: number }> = await this.dataSource.query(
-      `INSERT INTO "rate_limit_bucket" ("key", "count", "resetAt") VALUES (?, 1, ?)
+      sql(`INSERT INTO "rate_limit_bucket" ("key", "count", "resetAt") VALUES (?, 1, ?)
        ON CONFLICT ("key") DO UPDATE SET
          "count" = CASE WHEN "rate_limit_bucket"."resetAt" <= ? THEN 1 ELSE "rate_limit_bucket"."count" + 1 END,
          "resetAt" = CASE WHEN "rate_limit_bucket"."resetAt" <= ? THEN excluded."resetAt" ELSE "rate_limit_bucket"."resetAt" END
-       RETURNING "count", "resetAt"`,
+       RETURNING "count", "resetAt"`),
       [key, resetAt, now, now],
     );
     await this.maybePrune(now);
-    const row = rows[0];
+    // Postgres returns the bigint resetAt as a string.
+    const count = Number(rows[0].count);
+    const bucketResetAt = Number(rows[0].resetAt);
     return {
-      allowed: row.count <= limit.limit,
-      retryAfterSeconds: Math.max(1, Math.ceil((row.resetAt - now) / 1000)),
+      allowed: count <= limit.limit,
+      retryAfterSeconds: Math.max(1, Math.ceil((bucketResetAt - now) / 1000)),
     };
   }
 
@@ -148,7 +151,7 @@ export class RateLimitService {
     if (this.hitsSincePrune < 500) return;
     this.hitsSincePrune = 0;
     try {
-      await this.dataSource.query(`DELETE FROM "rate_limit_bucket" WHERE "resetAt" <= ?`, [now]);
+      await this.dataSource.query(sql(`DELETE FROM "rate_limit_bucket" WHERE "resetAt" <= ?`), [now]);
     } catch (error) {
       this.logger.warn(`Rate-limit pruning failed: ${error instanceof Error ? error.name : 'unknown'}`);
     }

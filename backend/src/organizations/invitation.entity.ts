@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { Organization } from './organization.entity.js';
+import { epochMsColumn } from '../database/database-kind.js';
 
 /**
  * A single-use, email-bound, expiring invitation to join an organization with a
@@ -36,13 +37,13 @@ export class Invitation {
   @Column()
   tokenHash: string;
 
-  @Column({ type: 'integer' })
+  @Column(epochMsColumn())
   expiresAt: number;
 
   @Column({ type: 'integer', nullable: true })
   createdByUserId: number | null = null;
 
-  @Column({ type: 'integer', nullable: true })
+  @Column(epochMsColumn({ nullable: true }))
   acceptedAt: number | null = null;
 
   @Column({ type: 'integer', nullable: true })

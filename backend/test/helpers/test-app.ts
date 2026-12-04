@@ -1,16 +1,23 @@
 /**
- * Boots the real AppModule against a fresh in-memory SQLite database (with
- * the real migrations) and a temporary upload directory. All data is synthetic.
+ * Boots the real AppModule against a fresh database (with the real
+ * migrations) and a temporary upload directory. All data is synthetic.
+ *
+ * By default the database is in-memory SQLite. With TEST_DATABASE_URL set to
+ * a PostgreSQL server, each test app gets its own new schema instead, which
+ * is dropped again on close.
  */
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, type TestingModuleBuilder } from '@nestjs/testing';
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import pg from 'pg';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
+import { sql } from '../../src/database/database-kind.js';
 
 export const TEST_JWT_SECRET = 'synthetic-test-secret-'.padEnd(64, 'x');
 
@@ -18,6 +25,9 @@ const BASE_ENV: Record<string, string> = {
   NODE_ENV: 'test',
   JWT_SECRET: TEST_JWT_SECRET,
   DATABASE_PATH: ':memory:',
+  // Replaced by a per-app schema URL when TEST_DATABASE_URL is set (see test/setup-database.ts).
+  DATABASE_URL: '',
+  DATABASE_SSL: '',
   DB_MIGRATIONS_RUN: 'true',
   MALWARE_SCANNER: 'none',
   FILE_CLEANUP_INTERVAL_MS: '0',
@@ -52,8 +62,9 @@ export async function createTestApp(
   configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder,
 ): Promise<TestApp> {
   const uploadRoot = await mkdtemp(join(tmpdir(), 'careledger-test-'));
+  const postgres = await createPostgresSchema();
   for (const key of RATE_LIMIT_KEYS) delete process.env[key];
-  for (const [key, value] of Object.entries({ ...BASE_ENV, UPLOAD_ROOT: uploadRoot, ...env })) {
+  for (const [key, value] of Object.entries({ ...BASE_ENV, UPLOAD_ROOT: uploadRoot, ...postgres?.env, ...env })) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
@@ -102,8 +113,31 @@ export async function createTestApp(
     },
     async close() {
       await app.close();
+      await postgres?.drop();
       await rm(uploadRoot, { recursive: true, force: true });
     },
+  };
+}
+
+/** Creates an empty schema for one test app when TEST_DATABASE_URL points at PostgreSQL. */
+async function createPostgresSchema(): Promise<{ env: Record<string, string>; drop(): Promise<void> } | null> {
+  const url = process.env.TEST_DATABASE_URL;
+  if (!url) return null;
+  const schema = `test_${process.pid}_${randomBytes(6).toString('hex')}`;
+  const run = async (statement: string) => {
+    const client = new pg.Client({ connectionString: url });
+    await client.connect();
+    try {
+      await client.query(statement);
+    } finally {
+      await client.end();
+    }
+  };
+  await run(`CREATE SCHEMA "${schema}"`);
+  const separator = url.includes('?') ? '&' : '?';
+  return {
+    env: { DATABASE_URL: `${url}${separator}options=${encodeURIComponent(`-c search_path=${schema}`)}` },
+    drop: () => run(`DROP SCHEMA "${schema}" CASCADE`),
   };
 }
 
@@ -138,7 +172,7 @@ export async function registerVerified(t: TestApp, email: string, password: stri
   await t.get<InstanceType<typeof UsersService>>(UsersService).waitForBackgroundTasks();
   const token = randomBytes(32).toString('hex');
   await t.dataSource.query(
-    `UPDATE "user" SET "emailVerificationTokenHash" = ?, "emailVerificationExpiresAt" = ? WHERE "email" = ?`,
+    sql(`UPDATE "user" SET "emailVerificationTokenHash" = ?, "emailVerificationExpiresAt" = ? WHERE "email" = ?`),
     [createHash('sha256').update(token).digest('hex'), Date.now() + 60_000, email.trim().toLowerCase()],
   );
   await t.http().post('/users/verify-email').send({ token }).expect(200);

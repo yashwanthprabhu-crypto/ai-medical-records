@@ -7,6 +7,7 @@ import { redactClinicalFields } from '../../src/auth/clinical-fields.js';
 import { MailerService } from '../../src/users/mailer.service.js';
 import { REGISTRATION_MESSAGE, UsersService } from '../../src/users/users.service.js';
 import { createTestApp, data, registerVerified, type TestApp } from '../helpers/test-app.js';
+import { sql } from '../../src/database/database-kind.js';
 
 const PASSWORD = 'synthetic-password-1';
 
@@ -142,7 +143,7 @@ describe('Registration: no account enumeration, email verification required', ()
 /** Seeds a verified account without going through email (for the "SMTP missing" case). */
 async function registerVerifiedWithoutMail(t: TestApp, email: string) {
   await t.dataSource.query(
-    `INSERT INTO "user" ("email", "password", "role", "emailVerifiedAt") VALUES (?, 'unused:unused', 'pending', ?)`,
+    sql(`INSERT INTO "user" ("email", "password", "role", "emailVerifiedAt") VALUES (?, 'unused:unused', 'pending', ?)`),
     [email, Date.now()],
   );
 }

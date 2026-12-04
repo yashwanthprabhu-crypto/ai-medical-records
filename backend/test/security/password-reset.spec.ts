@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MailerService } from '../../src/users/mailer.service.js';
 import { PASSWORD_RESET_MESSAGE, UsersService } from '../../src/users/users.service.js';
 import { createTestApp, type TestApp } from '../helpers/test-app.js';
+import { sql } from '../../src/database/database-kind.js';
 
 type FakeMailer = { isConfigured: () => boolean; sendPasswordReset: ReturnType<typeof vi.fn> };
 
@@ -18,7 +19,7 @@ function hashForTest(password: string): string {
 async function setup(mailer: FakeMailer, env: Record<string, string> = {}) {
   const t = await createTestApp(env, (builder) => builder.overrideProvider(MailerService).useValue(mailer));
   await t.dataSource.query(
-    `INSERT INTO "user" ("email", "password", "role", "emailVerifiedAt") VALUES ('known@example.test', ?, 'pending', ?)`,
+    sql(`INSERT INTO "user" ("email", "password", "role", "emailVerifiedAt") VALUES ('known@example.test', ?, 'pending', ?)`),
     [hashForTest(KNOWN_PASSWORD), Date.now()],
   );
   return t;

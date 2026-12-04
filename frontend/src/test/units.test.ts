@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { apiList, apiRequest, ApiError, listPath, unwrap, UNAUTHORIZED_EVENT } from '../api/client'
 import { dateKey, fileSizeLabel, initials } from '../lib/format'
-import { buildPayload, hasAccess, RECORDS, visibleFields } from '../lib/records'
+import { buildPayload, hasAccess, RECORDS, roleLabel, visibleFields } from '../lib/records'
 import type { Patient } from '../types'
 import { mockApi } from './helpers'
 
@@ -69,6 +69,15 @@ describe('record helpers', () => {
     expect(hasAccess({ role: 'nurse', organizationId: 1 })).toBe(true)
     expect(hasAccess({ role: 'pending', organizationId: 1 })).toBe(false)
     expect(hasAccess({ role: 'nurse', organizationId: null })).toBe(false)
+    expect(hasAccess({ role: 'records', organizationId: 1 })).toBe(true)
+    expect(hasAccess({ role: 'intake', organizationId: 1 })).toBe(true)
+  })
+
+  it('labels roles for admins', () => {
+    expect(roleLabel('records')).toBe('Medical records')
+    expect(roleLabel('intake')).toBe('Intake only')
+    expect(roleLabel('pending')).toBe('No access')
+    expect(roleLabel('unknown-role')).toBe('unknown-role')
   })
 })
 

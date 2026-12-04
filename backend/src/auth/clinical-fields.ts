@@ -13,7 +13,7 @@ import { roleHasPermission } from './roles.js';
 
 /**
  * Field-level protection for clinical content. Roles without `clinical:read`
- * (receptionists) get these fields as `null` in every API response, at any
+ * (receptionists, intake staff) get these fields as `null` in every API response, at any
  * depth (e.g. a visit's patient or a patient's visits). Roles without
  * `clinical:write` cannot set or clear them.
  *

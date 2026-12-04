@@ -27,6 +27,24 @@ describe('roles', () => {
     expect(roleHasPermission('doctor', 'audit:read')).toBe(false);
     expect(ROLE_PERMISSIONS.admin).toContain('organization:manage');
   });
+
+  it('limits intake staff to the intake inbox, with read-only patients and no clinical access', () => {
+    for (const allowed of ['document:upload', 'document:write', 'document:download', 'patient:read', 'visit:read'] as const) {
+      expect(roleHasPermission('intake', allowed)).toBe(true);
+    }
+    for (const denied of ['patient:write', 'visit:write', 'document:delete', 'clinical:read', 'clinical:write', 'organization:manage'] as const) {
+      expect(roleHasPermission('intake', denied)).toBe(false);
+    }
+  });
+
+  it('lets records staff file and remove documents and read, but not write, clinical fields', () => {
+    for (const allowed of ['document:delete', 'patient:write', 'clinical:read', 'document:upload'] as const) {
+      expect(roleHasPermission('records', allowed)).toBe(true);
+    }
+    for (const denied of ['clinical:write', 'visit:write', 'patient:delete', 'audit:read', 'organization:manage'] as const) {
+      expect(roleHasPermission('records', denied)).toBe(false);
+    }
+  });
 });
 
 describe('clinicalFieldsIn', () => {

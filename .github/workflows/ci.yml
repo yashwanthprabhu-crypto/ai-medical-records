@@ -37,6 +37,43 @@ jobs:
       - run: npm run test:e2e
       - run: npm run build
 
+  backend-postgres:
+    name: Backend tests on PostgreSQL
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          # Throwaway database for this job only.
+          POSTGRES_USER: careledger
+          POSTGRES_PASSWORD: ci-only-synthetic-password
+          POSTGRES_DB: careledger_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U careledger -d careledger_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      JWT_SECRET: ci-only-synthetic-secret-0123456789abcdef0123456789
+      NODE_ENV: test
+      # Each test app creates and drops its own schema in this database.
+      TEST_DATABASE_URL: postgres://careledger:ci-only-synthetic-password@localhost:5432/careledger_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:e2e
+
   frontend:
     name: Frontend (lint, types, tests, build)
     runs-on: ubuntu-latest

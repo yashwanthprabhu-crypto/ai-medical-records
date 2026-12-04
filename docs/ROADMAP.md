@@ -27,7 +27,7 @@ Legend: ✅ done · `[~]` partly done or placeholder · ❌ not started
 ## 2. Implemented ✅
 
 ### Platform foundation
-- ✅ NestJS 12 API with TypeORM and SQLite (`better-sqlite3`); schema managed by migrations that run on startup (`synchronize` off)
+- ✅ NestJS 12 API with TypeORM: SQLite (`better-sqlite3`) for local development, PostgreSQL via `DATABASE_URL` for staging and production; schema managed by migrations that run on startup (`synchronize` off)
 - ✅ React 19 + Vite single-page frontend with a dev proxy from `/api` to `:3000`
 - ✅ Global `ValidationPipe` (whitelist, rejects unknown fields, transform)
 - ✅ Consistent `{ success, data }` response wrapper and HTTP error filter
@@ -69,7 +69,7 @@ These are real problems found in the current code, listed by priority.
 
 ### High: security and data correctness
 _Items 1–6 fixed 2026-12-03. Tests are in `backend/test/security/`; design notes are in [ARCHITECTURE.md §5](ARCHITECTURE.md#5-security-model)._
-- ✅ **Data isolation and roles.** Organizations (tenants), the roles `admin`/`doctor`/`nurse`/`receptionist`/`pending`, deny by default, org-scoped queries in every service, and invitation-only staff access.
+- ✅ **Data isolation and roles.** Organizations (tenants), the roles `admin`/`doctor`/`nurse`/`receptionist`/`records`/`intake`/`pending`, deny by default, org-scoped queries in every service, and invitation-only staff access.
 - ✅ **Audit log.** Append-only (enforced by database triggers), written in the same transaction as each change, fails closed, metadata on an allowlist.
 - ✅ **Document deletion leaves files.** Fixed with a transactional deletion outbox, a retry sweeper, and safe path resolution.
 - ✅ **Upload validation.** File signatures checked, extension, declared MIME type, and contents must all match, quarantine first, ClamAV scanning that fails closed.
@@ -118,12 +118,12 @@ The order follows the vision's advice: **start with one workflow, make it safe, 
 
 ### Phase 1: Access control & audit (needed before any real data)
 - ✅ Organization/facility model, with every record scoped to an organization
-- ✅ Roles: `admin`, `doctor`, `nurse`, `receptionist` (+ `pending`), enforced by the global `AuthGuard` + `@RequirePermission`
+- ✅ Roles: `admin`, `doctor`, `nurse`, `receptionist`, `records`, `intake` (+ `pending`), enforced by the global `AuthGuard` + `@RequirePermission`
 - ✅ Invite-only staff onboarding (public sign-up gets no access)
 - ✅ `audit_log` covering reads and writes of patient data (records field names only, not before/after values)
 - ✅ Rate limiting, magic-byte checks, ClamAV integration
-- ❌ A `records` role, and an `intake` role separate from `receptionist`, if the pilot needs them
-- ❌ Postgres for staging and production (keep SQLite for local development)
+- ✅ A `records` role (files and removes documents, corrects demographics, reads but can't write clinical fields) and an `intake` role (intake inbox only, read-only patients, no clinical fields), separate from `receptionist`. Review both with the pilot clinic
+- ✅ PostgreSQL for staging and production via `DATABASE_URL` (SQLite stays for local development). Its own migrations, append-only audit triggers, and CI runs the full backend suite on PostgreSQL 17. Still deployment work: a managed, encrypted PostgreSQL instance, backups with `pg_dump` or snapshots, and shared storage for uploads
 
 ### Phase 2: AI intake pipeline (vision steps 2–3)
 - ❌ Background job queue (such as BullMQ with Redis) so uploads return immediately and processing happens asynchronously
