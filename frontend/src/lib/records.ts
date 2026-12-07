@@ -22,8 +22,11 @@ export function roleLabel(role: string): string {
 /** Hidden from roles without clinical access (the server also redacts and blocks them). */
 export const CLINICAL_FIELDS: ReadonlySet<string> = new Set(['allergies', 'chronicConditions', 'diagnosis', 'notes', 'followUpPlan', 'summary', 'extractedText'])
 
-/** Fields whose values are record IDs and must be sent as numbers. */
-export const ID_FIELDS: ReadonlySet<string> = new Set(['patientId', 'doctorId', 'visitId'])
+/**
+ * Field types whose values are record IDs and must be sent as numbers. Decided by
+ * type, not name: on the patient form `patientId` is the text MRN.
+ */
+const ID_FIELD_TYPES: ReadonlySet<string> = new Set(['patient', 'doctor', 'department'])
 
 export function hasAccess(profile: { role?: string; organizationId?: number | null }): boolean {
   return Boolean(profile.organizationId) && STAFF_ROLES.includes(profile.role as (typeof STAFF_ROLES)[number])
@@ -125,14 +128,15 @@ export const RECORDS: Record<RecordType, RecordConfig> = {
       { name: 'firstName', label: 'First name', required: true },
       { name: 'lastName', label: 'Last name', required: true },
       { name: 'doctorCode', label: 'Provider ID', required: true },
-      { name: 'specialization', label: 'Specialty' },
+      { name: 'departmentId', label: 'Department', type: 'department' },
+      { name: 'specialization', label: 'Sub-specialty', placeholder: 'e.g. Interventional cardiology' },
       { name: 'email', label: 'Email', type: 'email' },
       { name: 'phone', label: 'Phone', type: 'tel' },
       { name: 'hospitalName', label: 'Facility' },
     ],
     row: (record) => {
       const item = record as Doctor
-      return { title: `Dr. ${fullName(item)}`, subtitle: item.specialization || 'Care team', meta: item.doctorCode, date: item.createdAt, badge: initials(item.firstName, item.lastName) }
+      return { title: `Dr. ${fullName(item)}`, subtitle: item.department?.name || item.specialization || 'Care team', meta: item.doctorCode, date: item.createdAt, badge: initials(item.firstName, item.lastName) }
     },
   },
 }
@@ -163,7 +167,7 @@ export function buildPayload(values: Record<string, string>, fields: FormField[]
   const payload: Record<string, unknown> = {}
   for (const field of fields) {
     const raw = (values[field.name] ?? '').trim()
-    const value: unknown = raw === '' ? null : ID_FIELDS.has(field.name) ? Number(raw) : raw
+    const value: unknown = raw === '' ? null : field.type && ID_FIELD_TYPES.has(field.type) ? Number(raw) : raw
     if (!original) {
       if (value !== null) payload[field.name] = value
       continue

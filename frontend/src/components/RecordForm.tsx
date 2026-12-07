@@ -1,6 +1,7 @@
 import { Plus, Save } from 'lucide-react'
 import { useEffect, useId, useState, type FormEvent } from 'react'
 import { apiList, apiRequest } from '../api/client'
+import { useDepartments } from '../lib/departments'
 import { errorMessage, fullName } from '../lib/format'
 import { useDebouncedValue } from '../lib/hooks'
 import { buildPayload, fieldValue, RECORDS, visibleFields } from '../lib/records'
@@ -75,11 +76,25 @@ export function DoctorSelect({ name, required, initialId }: { name: string; requ
   )
 }
 
+/** Department dropdown for the doctor form; the empty option means no department. */
+export function DepartmentSelect({ name, initialId }: { name: string; initialId?: number }) {
+  const { departments } = useDepartments()
+  return (
+    <select name={name} defaultValue={initialId ? String(initialId) : ''} key={departments.length}>
+      <option value="">No department</option>
+      {departments.map((department) => <option value={department.id} key={department.id}>{department.name}</option>)}
+    </select>
+  )
+}
+
 function FieldInput({ field, record, presetPatient }: { field: FormField; record?: AnyRecord; presetPatient?: Patient | null }) {
   const value = fieldValue(record, field.name)
   if (field.type === 'patient') {
     const initial = (record as { patient?: Patient | null } | undefined)?.patient ?? presetPatient ?? null
     return <PatientPicker name={field.name} required={field.required} initial={initial} />
+  }
+  if (field.type === 'department') {
+    return <DepartmentSelect name={field.name} initialId={value ? Number(value) : undefined} />
   }
   if (field.type === 'doctor') {
     return <DoctorSelect name={field.name} required={field.required} initialId={value ? Number(value) : undefined} />

@@ -150,12 +150,13 @@ Every route requires authentication unless it is marked public, and every authen
 | Audit (admin) | `GET /audit-logs` (read-only) |
 | Patients | `GET/POST /patients`, `GET/PATCH/DELETE /patients/:id` |
 | Doctors | `GET/POST /doctors`, `GET/PATCH/DELETE /doctors/:id` |
+| Departments | `GET/POST /departments`, `PATCH/DELETE /departments/:id` (changes: admins only; delete refused while doctors are assigned) |
 | Visits | `GET/POST /visits`, `GET /visits/patient/:patientId`, `GET/PATCH/DELETE /visits/:id` |
 | Documents | `GET/POST /documents`, `GET /documents/patient/:patientId`, `GET/PATCH/DELETE /documents/:id`, `GET /documents/:id/file`, `POST /documents/intake` |
 
 Requests are validated with `class-validator`, and fields that aren't on the DTO are rejected.
 
-List routes (`GET /patients`, `/doctors`, `/visits`, `/documents`) accept `search`, `limit` (1–500, default 100), `offset`, and `sort` (`newest`, `oldest`, `name`); documents also accept `status`, and visits `date` (`YYYY-MM-DD`). The response body is an array and the total count is in the `X-Total-Count` header. Unknown query parameters return `400`.
+List routes (`GET /patients`, `/doctors`, `/visits`, `/documents`) accept `search`, `limit` (1–500, default 100), `offset`, and `sort` (`newest`, `oldest`, `name`); documents also accept `status`, visits `date` (`YYYY-MM-DD`), doctors `departmentId` (an id, or `none`), and patients `departmentId` (patients with a visit to a doctor in that department). The response body is an array and the total count is in the `X-Total-Count` header. Unknown query parameters return `400`.
 
 CI (GitHub Actions, `.github/workflows/ci.yml`) runs lint, type checks, tests, and builds for both projects on pushes to `master` and on pull requests.
 

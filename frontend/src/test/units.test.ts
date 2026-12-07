@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { apiList, apiRequest, ApiError, listPath, unwrap, UNAUTHORIZED_EVENT } from '../api/client'
 import { dateKey, fileSizeLabel, initials } from '../lib/format'
 import { buildPayload, hasAccess, RECORDS, roleLabel, visibleFields } from '../lib/records'
-import type { Patient } from '../types'
+import type { Doctor, Patient } from '../types'
 import { mockApi } from './helpers'
 
 describe('api client', () => {
@@ -51,6 +51,34 @@ describe('record helpers', () => {
     const fields = RECORDS.visits.fields
     expect(buildPayload({ visitDate: '2026-01-02', patientId: '5', doctorId: '7', reasonForVisit: ' Check ', diagnosis: '' }, fields))
       .toEqual({ visitDate: '2026-01-02', patientId: 5, doctorId: 7, reasonForVisit: 'Check' })
+  })
+
+  it('sends a new patient\'s MRN as text, not as a record ID', () => {
+    const fields = RECORDS.patients.fields
+    expect(buildPayload({ firstName: 'Ada', lastName: 'Example', patientId: 'PT-1048' }, fields))
+      .toEqual({ firstName: 'Ada', lastName: 'Example', patientId: 'PT-1048' })
+    expect(buildPayload({ firstName: 'Ada', lastName: 'Example', patientId: '1048' }, fields))
+      .toEqual({ firstName: 'Ada', lastName: 'Example', patientId: '1048' })
+  })
+
+  it('sends a doctor\'s department as a number, and null when cleared', () => {
+    const fields = RECORDS.doctors.fields
+    expect(buildPayload({ firstName: 'Grace', lastName: 'Example', doctorCode: 'DR-1', departmentId: '4' }, fields))
+      .toEqual({ firstName: 'Grace', lastName: 'Example', doctorCode: 'DR-1', departmentId: 4 })
+    const doctor = { id: 2, firstName: 'Grace', lastName: 'Example', doctorCode: 'DR-1', departmentId: 4 } as Doctor
+    expect(buildPayload({ firstName: 'Grace', lastName: 'Example', doctorCode: 'DR-1', departmentId: '' }, fields, doctor))
+      .toEqual({ departmentId: null })
+  })
+
+  it('labels the free-text specialty as a sub-specialty', () => {
+    expect(RECORDS.doctors.fields.find((field) => field.name === 'specialization')?.label).toBe('Sub-specialty')
+  })
+
+  it('shows the department on doctor rows, falling back to sub-specialty', () => {
+    const base = { id: 2, firstName: 'Grace', lastName: 'Example', doctorCode: 'DR-1' }
+    expect(RECORDS.doctors.row({ ...base, specialization: 'Interventional', department: { id: 4, name: 'Cardiology' } } as Doctor, true).subtitle).toBe('Cardiology')
+    expect(RECORDS.doctors.row({ ...base, specialization: 'Interventional', department: null } as Doctor, true).subtitle).toBe('Interventional')
+    expect(RECORDS.doctors.row({ ...base, department: null } as Doctor, true).subtitle).toBe('Care team')
   })
 
   it('sends only changed fields when editing, and null to clear a field', () => {

@@ -48,6 +48,22 @@ export class DocumentListQueryDto extends ListQueryDto {
   status?: DocumentStatus;
 }
 
+/** Doctors can also be filtered by department id, or `none` for doctors without one. */
+export class DoctorListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @Matches(/^(none|[1-9]\d{0,9})$/, { message: 'departmentId must be a department id or "none"' })
+  departmentId?: string;
+}
+
+/** Patients can also be filtered to those who had a visit with a doctor of one department. */
+export class PatientListQueryDto extends ListQueryDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'departmentId must be a department id' })
+  @Min(1, { message: 'departmentId must be a department id' })
+  departmentId?: number;
+}
+
 /** Visits can also be filtered to one day (used by the "Today" dashboard). */
 export class VisitListQueryDto extends ListQueryDto {
   @IsOptional()

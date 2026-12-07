@@ -5,6 +5,7 @@ import { roleLabel, STAFF_ROLES } from '../lib/records'
 import { useSession } from '../session/session'
 import type { Member } from '../types'
 import { Modal } from './common'
+import { DepartmentAdmin } from './DepartmentAdmin'
 
 export function ChangePasswordForm() {
   const [busy, setBusy] = useState(false)
@@ -113,6 +114,7 @@ export function AccountSettings({ onClose }: { onClose: () => void }) {
         <div className="settings-row"><span>Role</span><strong>{roleLabel(profile.role)}</strong></div>
         <ChangePasswordForm />
         {can('organization:manage') && <TeamAdmin currentEmail={profile.email} />}
+        {can('organization:manage') && <DepartmentAdmin />}
         <div className="modal-footer settings-footer"><button className="button button-primary" type="button" onClick={onClose}>Done</button></div>
       </div>
     </Modal>

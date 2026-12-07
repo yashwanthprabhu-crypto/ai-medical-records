@@ -1,10 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import type { DataSource, EntityManager, Repository } from 'typeorm';
+import { Raw, type DataSource, type EntityManager, type Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service.js';
 import { requireOrganization, type Actor } from '../auth/actor.js';
 import { isUniqueViolation } from '../common/db-errors.js';
-import { containsTerm, pageOptions, type ListQueryDto, type Page } from '../common/list-query.js';
+import { containsTerm, pageOptions, type Page, type PatientListQueryDto } from '../common/list-query.js';
 import { CreatePatientDto } from './dto/create-patient.dto.js';
 import { UpdatePatientDto } from './dto/update-patient.dto.js';
 import { Patient } from './patient.entity.js';
@@ -22,19 +22,24 @@ export class PatientsService {
     private readonly auditService: AuditService,
   ) {}
 
-  /** Search matches name, MRN, email or phone (never clinical fields). */
-  async findAll(actor: Actor, query?: ListQueryDto): Promise<Page<Patient>> {
+  /**
+   * Search matches name, MRN, email or phone (never clinical fields).
+   * `departmentId` keeps patients who had at least one visit with a doctor of
+   * that department (each patient once).
+   */
+  async findAll(actor: Actor, query?: PatientListQueryDto): Promise<Page<Patient>> {
     const organizationId = requireOrganization(actor);
     const term = containsTerm(query);
+    const base = query?.departmentId ? { organizationId, id: seenInDepartment(organizationId, query.departmentId) } : { organizationId };
     const where = term
       ? [
-          { organizationId, firstName: term },
-          { organizationId, lastName: term },
-          { organizationId, patientId: term },
-          { organizationId, email: term },
-          { organizationId, phone: term },
+          { ...base, firstName: term },
+          { ...base, lastName: term },
+          { ...base, patientId: term },
+          { ...base, email: term },
+          { ...base, phone: term },
         ]
-      : { organizationId };
+      : base;
     const [patients, total] = await this.patientRepository.findAndCount({
       where,
       relations: { documents: true, visits: true },
@@ -45,7 +50,7 @@ export class PatientsService {
       actor,
       action: 'patient.list',
       resourceType: 'patient',
-      metadata: { count: patients.length },
+      metadata: { count: patients.length, ...(query?.departmentId ? { departmentId: query.departmentId } : {}) },
     });
     return { items: patients, total };
   }
@@ -132,4 +137,13 @@ export class PatientsService {
     }
     return patient;
   }
+}
+
+/** Patient id is one of those with a visit to a doctor of the department, within the organization. */
+function seenInDepartment(organizationId: number, departmentId: number) {
+  return Raw(
+    (column) =>
+      `${column} IN (SELECT "dept_visit"."patientId" FROM "visit" "dept_visit" INNER JOIN "doctor" "dept_doctor" ON "dept_doctor"."id" = "dept_visit"."doctorId" WHERE "dept_visit"."organizationId" = :departmentOrganizationId AND "dept_doctor"."departmentId" = :departmentId)`,
+    { departmentOrganizationId: organizationId, departmentId },
+  );
 }

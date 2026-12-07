@@ -95,6 +95,10 @@ function renderValue(record: AnyRecord, name: string, kind?: string): ReactNode 
     const visit = record as Visit
     return <Link to={`/doctors/${visit.doctorId}`}>{visit.doctor ? `Dr. ${fullName(visit.doctor)}` : `Doctor #${visit.doctorId}`}</Link>
   }
+  if (kind === 'department') {
+    const department = (record as Doctor).department
+    return department ? department.name : <span className="muted">No department</span>
+  }
   const value = (record as Record<string, unknown>)[name]
   if (value === null || value === undefined || value === '') return <span className="muted">Not recorded</span>
   if (kind === 'date') return dateLabel(String(value))
