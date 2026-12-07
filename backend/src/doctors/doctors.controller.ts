@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { CurrentActor, type Actor } from '../auth/actor.js';
-import { ListQueryDto, sendPage } from '../common/list-query.js';
+import { DoctorListQueryDto, sendPage } from '../common/list-query.js';
 import { RequirePermission } from '../auth/public.decorator.js';
 import { CreateDoctorDto } from './dto/create-doctor.dto.js';
 import { UpdateDoctorDto } from './dto/update-doctor.dto.js';
@@ -26,7 +26,7 @@ export class DoctorsController {
   @RequirePermission('doctor:read')
   async findAll(
     @CurrentActor() actor: Actor,
-    @Query() query: ListQueryDto,
+    @Query() query: DoctorListQueryDto,
     @Res({ passthrough: true }) response: Response,
   ) {
     return sendPage(response, await this.doctorsService.findAll(actor, query));

@@ -10,6 +10,7 @@ import { ClinicalFieldsInterceptor } from './auth/clinical-fields.js';
 import { RequestIdMiddleware } from './common/request-id.middleware.js';
 import { RequestLoggerMiddleware } from './common/request-logger.middleware.js';
 import { buildDataSourceOptions } from './database/data-source.js';
+import { DepartmentsModule } from './departments/departments.module.js';
 import { DoctorsModule } from './doctors/doctors.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
 import { OrganizationsModule } from './organizations/organizations.module.js';
@@ -29,6 +30,7 @@ import { VisitsModule } from './visits/visits.module.js';
     UsersModule,
     PatientsModule,
     DocumentsModule,
+    DepartmentsModule,
     DoctorsModule,
     VisitsModule,
   ],

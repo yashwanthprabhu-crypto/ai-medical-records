@@ -9,6 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
+import { Department } from '../departments/department.entity.js';
 import { Organization } from '../organizations/organization.entity.js';
 import type { Visit } from '../visits/visit.entity.js';
 
@@ -34,6 +35,14 @@ export class Doctor {
   @Column()
   doctorCode: string;
 
+  @Column({ type: 'integer', nullable: true })
+  departmentId: number | null;
+
+  @ManyToOne(() => Department, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'departmentId' })
+  department?: Department | null;
+
+  /** Optional sub-specialty within the department (e.g. Interventional cardiology). */
   @Column({ nullable: true })
   specialization?: string;
 

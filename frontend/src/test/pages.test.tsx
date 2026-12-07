@@ -74,6 +74,54 @@ describe('RecordListPage', () => {
     expect(screen.getByRole('button', { name: /Add visit/ })).toBeInTheDocument()
   })
 
+  const departments = [
+    { id: 4, name: 'Cardiology', doctorCount: 2, patientCount: 7 },
+    { id: 5, name: 'ENT', doctorCount: 1, patientCount: 3 },
+  ]
+  const doctor = { id: 7, firstName: 'Grace', lastName: 'Synthetic', doctorCode: 'DR-1', department: { id: 4, name: 'Cardiology' } }
+  const lastRequest = (fetchMock: ReturnType<typeof mockApi>, path: string) =>
+    new URL(String(fetchMock.mock.calls.map(([input]) => String(input)).filter((input) => input.includes(path)).at(-1)), 'http://localhost')
+
+  it('filters doctors by department, including "No department", and keeps the filter in the URL', async () => {
+    const user = userEvent.setup()
+    const fetchMock = mockApi({ 'GET /departments': { body: departments }, 'GET /doctors': { body: [doctor], total: 1 } })
+    renderSignedIn(<RecordListPage />, { path: '/doctors', route: '/:type' })
+    const filter = await screen.findByRole('combobox', { name: 'Filter by department' })
+    await waitFor(() => expect(within(filter).getByRole('option', { name: 'Cardiology (2)' })).toBeInTheDocument())
+    expect(within(filter).getByRole('option', { name: 'No department' })).toBeInTheDocument()
+    await user.selectOptions(filter, 'Cardiology (2)')
+    await waitFor(() => expect(lastRequest(fetchMock, '/doctors').searchParams.get('departmentId')).toBe('4'))
+    expect(lastRequest(fetchMock, '/doctors').searchParams.get('offset')).toBe('0')
+    await user.selectOptions(filter, 'No department')
+    await waitFor(() => expect(lastRequest(fetchMock, '/doctors').searchParams.get('departmentId')).toBe('none'))
+  })
+
+  it('shows patient counts on the patients filter and reads the filter from the URL', async () => {
+    const fetchMock = mockApi({ 'GET /departments': { body: departments }, 'GET /patients': { body: [], total: 0 } })
+    renderSignedIn(<RecordListPage />, { path: '/patients?department=5', route: '/:type' })
+    const filter = await screen.findByRole('combobox', { name: 'Filter by department' })
+    await waitFor(() => expect(within(filter).getByRole('option', { name: 'ENT (3)' })).toBeInTheDocument())
+    expect(within(filter).queryByRole('option', { name: 'No department' })).not.toBeInTheDocument()
+    expect(filter).toHaveValue('5')
+    const firstPatientRequest = fetchMock.mock.calls.map(([input]) => String(input)).find((input) => input.includes('/patients'))
+    expect(new URL(String(firstPatientRequest), 'http://localhost').searchParams.get('departmentId')).toBe('5')
+  })
+
+  it('falls back to all departments when the URL names an unknown department', async () => {
+    const fetchMock = mockApi({ 'GET /departments': { body: departments }, 'GET /patients': { body: [], total: 0 } })
+    renderSignedIn(<RecordListPage />, { path: '/patients?department=999', route: '/:type' })
+    const filter = await screen.findByRole('combobox', { name: 'Filter by department' })
+    await waitFor(() => expect(filter).toHaveValue(''))
+    await waitFor(() => expect(lastRequest(fetchMock, '/patients').searchParams.has('departmentId')).toBe(false))
+  })
+
+  it('has no department filter on visits', async () => {
+    mockApi({ 'GET /visits': { body: [], total: 0 }, 'GET /departments': { body: departments } })
+    renderSignedIn(<RecordListPage />, { path: '/visits', route: '/:type' })
+    expect(await screen.findByText(/No visits yet|No matching records/)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Filter by department' })).not.toBeInTheDocument()
+  })
+
   it('hides the Add button without write permission', async () => {
     mockApi({ 'GET /doctors': { body: [], total: 0 } })
     renderSignedIn(<RecordListPage />, { path: '/doctors', route: '/:type', user: profile('nurse', NURSE_PERMISSIONS) })
@@ -91,6 +139,13 @@ describe('RecordDetailPage', () => {
     expect(screen.getByRole('link', { name: 'Dr. Grace Synthetic' })).toHaveAttribute('href', '/doctors/7')
     expect(screen.getByRole('button', { name: /Edit/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Delete/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a doctor\'s department by name', async () => {
+    mockApi({ 'GET /doctors/7': { body: { id: 7, firstName: 'Grace', lastName: 'Synthetic', doctorCode: 'DR-1', departmentId: 4, department: { id: 4, name: 'Cardiology' }, visits: [] } } })
+    renderSignedIn(<RecordDetailPage />, { path: '/doctors/7', route: '/:type/:id' })
+    const term = await screen.findByText('Department')
+    expect(term.nextElementSibling).toHaveTextContent('Cardiology')
   })
 
   it('deletes after confirmation and returns to the list', async () => {

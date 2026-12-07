@@ -46,7 +46,8 @@ Legend: ✅ done · `[~]` partly done or placeholder · ❌ not started
 
 ### Records
 - ✅ **Patients**: CRUD API (name, unique patient ID/MRN, DOB, gender, contact, allergies, chronic conditions)
-- ✅ **Doctors**: CRUD API (name, unique provider code, specialty, facility, contact)
+- ✅ **Doctors**: CRUD API (name, unique provider code, department, sub-specialty, facility, contact)
+- ✅ **Departments**: each organization manages its own list (Settings → Departments, admins only); doctors are assigned one; the Doctors and Patients lists filter by department (patients by the departments of the doctors they visited)
 - ✅ **Visits**: CRUD API linked to patient and doctor (date, reason, diagnosis, notes, follow-up)
 - ✅ **Documents**: CRUD API linked to patient and optionally a visit
 - ✅ UI: list and search for each record type, plus "Add" modals

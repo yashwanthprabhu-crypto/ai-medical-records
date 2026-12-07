@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { DataSource, type DataSourceOptions } from 'typeorm';
 import { AuditLog } from '../audit/audit-log.entity.js';
+import { Department } from '../departments/department.entity.js';
 import { Doctor } from '../doctors/doctor.entity.js';
 import { Document } from '../documents/document.entity.js';
 import { FileDeletion } from '../documents/file-deletion.entity.js';
@@ -14,11 +15,14 @@ import { Baseline1764800000000 } from './migrations/1764800000000-Baseline.js';
 import { TenancyAuditUploads1764800000001 } from './migrations/1764800000001-TenancyAuditUploads.js';
 import { EmailVerificationSessions1764800000002 } from './migrations/1764800000002-EmailVerificationSessions.js';
 import { ArchitectureCleanup1764800000003 } from './migrations/1764800000003-ArchitectureCleanup.js';
+import { Departments1764800000004 } from './migrations/1764800000004-Departments.js';
 import { PostgresBaseline1765000000000 } from './migrations/postgres/1765000000000-PostgresBaseline.js';
+import { PostgresDepartments1765000000001 } from './migrations/postgres/1765000000001-Departments.js';
 import { databaseKind } from './database-kind.js';
 
 export const ENTITIES = [
   Organization,
+  Department,
   Invitation,
   User,
   Patient,
@@ -31,14 +35,14 @@ export const ENTITIES = [
 ];
 
 /** SQLite migrations (local development). */
-export const SQLITE_MIGRATIONS = [Baseline1764800000000, TenancyAuditUploads1764800000001, EmailVerificationSessions1764800000002, ArchitectureCleanup1764800000003];
+export const SQLITE_MIGRATIONS = [Baseline1764800000000, TenancyAuditUploads1764800000001, EmailVerificationSessions1764800000002, ArchitectureCleanup1764800000003, Departments1764800000004];
 
 /**
  * PostgreSQL migrations (staging and production). PostgreSQL starts from a
  * baseline of the current schema, so every future schema change needs a
  * migration in both lists.
  */
-export const POSTGRES_MIGRATIONS = [PostgresBaseline1765000000000];
+export const POSTGRES_MIGRATIONS = [PostgresBaseline1765000000000, PostgresDepartments1765000000001];
 
 /**
  * Schema changes are applied only through migrations (`synchronize` is off).

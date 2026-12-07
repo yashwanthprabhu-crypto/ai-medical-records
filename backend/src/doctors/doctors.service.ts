@@ -1,10 +1,11 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import type { DataSource, EntityManager, Repository } from 'typeorm';
+import { IsNull, type DataSource, type EntityManager, type Repository } from 'typeorm';
 import { AuditService } from '../audit/audit.service.js';
 import { requireOrganization, type Actor } from '../auth/actor.js';
-import { containsTerm, pageOptions, type ListQueryDto, type Page } from '../common/list-query.js';
+import { containsTerm, pageOptions, type DoctorListQueryDto, type Page } from '../common/list-query.js';
 import { isForeignKeyViolation, isUniqueViolation } from '../common/db-errors.js';
+import { DepartmentsService } from '../departments/departments.service.js';
 import { CreateDoctorDto } from './dto/create-doctor.dto.js';
 import { UpdateDoctorDto } from './dto/update-doctor.dto.js';
 import { Doctor } from './doctor.entity.js';
@@ -16,54 +17,60 @@ export class DoctorsService {
     private readonly doctorRepository: Repository<Doctor>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly auditService: AuditService,
+    private readonly departmentsService: DepartmentsService,
   ) {}
 
-  /** Search matches name, provider code or specialty. */
-  async findAll(actor: Actor, query?: ListQueryDto): Promise<Page<Doctor>> {
+  /** Search matches name, provider code or specialty; `departmentId` narrows to one department (or `none`). */
+  async findAll(actor: Actor, query?: DoctorListQueryDto): Promise<Page<Doctor>> {
     const organizationId = requireOrganization(actor);
     const term = containsTerm(query);
+    const department = query?.departmentId === undefined ? {} : { departmentId: query.departmentId === 'none' ? IsNull() : Number(query.departmentId) };
+    const base = { organizationId, ...department };
     const where = term
       ? [
-          { organizationId, firstName: term },
-          { organizationId, lastName: term },
-          { organizationId, doctorCode: term },
-          { organizationId, specialization: term },
+          { ...base, firstName: term },
+          { ...base, lastName: term },
+          { ...base, doctorCode: term },
+          { ...base, specialization: term },
         ]
-      : { organizationId };
+      : base;
     const [items, total] = await this.doctorRepository.findAndCount({
       where,
-      relations: { visits: true },
+      relations: { visits: true, department: true },
       order: query?.sort === 'newest' ? { id: 'DESC' } : query?.sort === 'oldest' ? { id: 'ASC' } : { lastName: 'ASC', firstName: 'ASC', id: 'ASC' },
       ...pageOptions(query),
     });
-    return { items, total };
+    return { items: items.map(withDepartmentSummary), total };
   }
 
   async findById(actor: Actor, id: number): Promise<Doctor> {
     const organizationId = requireOrganization(actor);
     const doctor = await this.doctorRepository.findOne({
       where: { id, organizationId },
-      relations: { visits: true },
+      relations: { visits: true, department: true },
     });
 
     if (!doctor) {
       throw new NotFoundException(`Doctor with id ${id} not found`);
     }
 
-    return doctor;
+    return withDepartmentSummary(doctor);
   }
 
   async create(actor: Actor, createDoctorDto: CreateDoctorDto): Promise<Doctor> {
     const organizationId = requireOrganization(actor);
     try {
       return await this.dataSource.transaction(async (manager) => {
+        if (createDoctorDto.departmentId) {
+          await this.departmentsService.assertInOrganization(manager, organizationId, createDoctorDto.departmentId);
+        }
         const repository = manager.getRepository(Doctor);
         const doctor = await repository.save(repository.create({ ...createDoctorDto, organizationId }));
         await this.auditService.record(
           { actor, action: 'doctor.create', resourceType: 'doctor', resourceId: doctor.id },
           manager,
         );
-        return doctor;
+        return this.reload(manager, doctor.id);
       });
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('A doctor with this provider ID already exists');
@@ -76,8 +83,11 @@ export class DoctorsService {
     try {
       return await this.dataSource.transaction(async (manager) => {
         const doctor = await this.findScoped(manager, organizationId, id);
+        if (updateDoctorDto.departmentId) {
+          await this.departmentsService.assertInOrganization(manager, organizationId, updateDoctorDto.departmentId);
+        }
         Object.assign(doctor, updateDoctorDto, { organizationId });
-        const saved = await manager.getRepository(Doctor).save(doctor);
+        await manager.getRepository(Doctor).save(doctor);
         await this.auditService.record(
           {
             actor,
@@ -88,7 +98,7 @@ export class DoctorsService {
           },
           manager,
         );
-        return saved;
+        return this.reload(manager, id);
       });
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('A doctor with this provider ID already exists');
@@ -114,6 +124,11 @@ export class DoctorsService {
     }
   }
 
+  private async reload(manager: EntityManager, id: number): Promise<Doctor> {
+    const doctor = await manager.getRepository(Doctor).findOneOrFail({ where: { id }, relations: { department: true } });
+    return withDepartmentSummary(doctor);
+  }
+
   private async findScoped(manager: EntityManager, organizationId: number, id: number): Promise<Doctor> {
     const doctor = await manager.getRepository(Doctor).findOne({ where: { id, organizationId } });
     if (!doctor) {
@@ -121,4 +136,10 @@ export class DoctorsService {
     }
     return doctor;
   }
+}
+
+/** Doctor responses carry only the department's id and name. */
+function withDepartmentSummary(doctor: Doctor): Doctor {
+  const department = doctor.department ? ({ id: doctor.department.id, name: doctor.department.name } as Doctor['department']) : null;
+  return Object.assign(doctor, { department });
 }

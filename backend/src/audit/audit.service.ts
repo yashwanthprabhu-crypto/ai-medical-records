@@ -37,6 +37,7 @@ const METADATA_ALLOWLIST = new Set([
   'patientId',
   'visitId',
   'doctorId',
+  'departmentId',
   'documentIds',
   'reason',
   'permission',

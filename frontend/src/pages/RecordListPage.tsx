@@ -1,10 +1,11 @@
-import { ArrowUpDown, ArrowUpRight, Plus } from 'lucide-react'
-import { useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { ArrowUpDown, ArrowUpRight, Building2, Plus } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { EmptyState, ErrorNotice } from '../components/common'
 import { Topbar } from '../components/Layout'
 import { RecordFormModal } from '../components/RecordForm'
 import { SearchBox } from '../components/SearchBox'
+import { useDepartments } from '../lib/departments'
 import { dateLabel } from '../lib/format'
 import { useDebouncedValue, usePagedList } from '../lib/hooks'
 import { isRecordType, RECORDS } from '../lib/records'
@@ -27,7 +28,16 @@ function RecordList({ type }: { type: RecordType }) {
   const [sort, setSort] = useState<ListSort>(type === 'doctors' ? 'name' : 'newest')
   const [adding, setAdding] = useState(false)
   const debouncedSearch = useDebouncedValue(search.trim())
-  const list = usePagedList<AnyRecord>(`/${type}`, { search: debouncedSearch, sort })
+  const [searchParams, setSearchParams] = useSearchParams()
+  const hasDepartmentFilter = type === 'doctors' || type === 'patients'
+  const department = hasDepartmentFilter ? searchParams.get('department') ?? '' : ''
+  const setDepartment = useCallback((value: string) => setSearchParams((current) => {
+    const next = new URLSearchParams(current)
+    if (value) next.set('department', value)
+    else next.delete('department')
+    return next
+  }, { replace: true }), [setSearchParams])
+  const list = usePagedList<AnyRecord>(`/${type}`, { search: debouncedSearch, sort, departmentId: department || undefined })
   const writePermission = `${config.singular}:write`
   const sortOptions: ListSort[] = type === 'visits' ? ['newest', 'oldest'] : ['newest', 'oldest', 'name']
 
@@ -46,6 +56,7 @@ function RecordList({ type }: { type: RecordType }) {
         <section className="panel records-panel">
           <div className="records-toolbar">
             <div aria-live="polite"><strong>{list.loading ? '…' : list.total}</strong> {list.total === 1 ? 'record' : 'records'}{debouncedSearch && <span> matching “{debouncedSearch}”</span>}{!list.loading && list.items.length < list.total && <span> · showing {list.items.length}</span>}</div>
+            {hasDepartmentFilter && <DepartmentFilter type={type} value={department} onChange={setDepartment} />}
             <label className="filter-button"><ArrowUpDown size={14} /><span className="visually-hidden">Sort</span><select aria-label="Sort records" value={sort} onChange={(event) => setSort(event.currentTarget.value as ListSort)}>{sortOptions.map((option) => <option key={option} value={option}>{SORT_LABELS[option]}</option>)}</select></label>
           </div>
           {list.loading
@@ -71,5 +82,28 @@ function RecordList({ type }: { type: RecordType }) {
       </div>
       {adding && <RecordFormModal type={type} onClose={() => setAdding(false)} onSaved={(saved) => { setAdding(false); navigate(`/${type}/${saved.id}`) }} />}
     </>
+  )
+}
+
+/**
+ * Department dropdown for the doctor and patient lists. Counts are
+ * organization-wide. An unknown department in the URL falls back to "All".
+ */
+function DepartmentFilter({ type, value, onChange }: { type: 'doctors' | 'patients'; value: string; onChange: (value: string) => void }) {
+  const { departments, loading } = useDepartments()
+  const valid = value === '' || (type === 'doctors' && value === 'none') || departments.some((department) => String(department.id) === value)
+  useEffect(() => {
+    if (!loading && !valid) onChange('')
+  }, [loading, valid, onChange])
+  return (
+    <label className="filter-button">
+      <Building2 size={14} />
+      <span className="visually-hidden">Department</span>
+      <select aria-label="Filter by department" value={valid ? value : ''} onChange={(event) => onChange(event.currentTarget.value)}>
+        <option value="">All departments</option>
+        {departments.map((department) => <option key={department.id} value={department.id}>{department.name} ({type === 'doctors' ? department.doctorCount : department.patientCount})</option>)}
+        {type === 'doctors' && <option value="none">No department</option>}
+      </select>
+    </label>
   )
 }

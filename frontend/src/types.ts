@@ -23,6 +23,8 @@ export type Doctor = RecordBase & {
   firstName: string
   lastName: string
   doctorCode: string
+  departmentId?: number | null
+  department?: { id: number; name: string } | null
   specialization?: string | null
   hospitalName?: string | null
   phone?: string | null
@@ -81,9 +83,12 @@ export type Member = { id: number; email: string; role: string }
 export type FormField = {
   name: string
   label: string
-  type?: 'text' | 'email' | 'tel' | 'date' | 'textarea' | 'patient' | 'doctor'
+  type?: 'text' | 'email' | 'tel' | 'date' | 'textarea' | 'patient' | 'doctor' | 'department'
   required?: boolean
   placeholder?: string
   options?: string[]
   wide?: boolean
 }
+
+/** A department with organization-wide counts (GET /departments). */
+export type DepartmentSummary = { id: number; name: string; doctorCount: number; patientCount: number }
